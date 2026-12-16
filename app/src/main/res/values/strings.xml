@@ -1,0 +1,7 @@
+<resources>
+    <string name="charging">⚡ Charging</string>
+    <string name="charging_alarm">Charging alarm</string>
+    <string name="not_charging">Not charging</string>
+    <string name="battery_percent_placeholder">--%</string>
+    <string name="notification_stop_alarm">Stop alarm</string>
+</resources>
