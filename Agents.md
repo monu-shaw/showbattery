@@ -5,7 +5,7 @@ Build a lightweight, battery-efficient native Android application in **Kotlin** 
 1. Displays the current battery percentage in **large, high-visibility text** on the Android lock screen using an ongoing Foreground Service notification with a custom `RemoteViews` layout.
 2. Automatically updates the percentage and indicates charging status (`⚡`) in real time without polling.
 3. Triggers an alarm when the charging battery reaches the user's target percentage, using the device's default alarm tone, repeated custom text-to-speech, or a user-selected audio file.
-4. Temporarily overrides the alarm stream volume and restores the user's original volume when the alarm is stopped or the service is destroyed.
+4. Stops alarm playback after one minute or when the user taps Stop alarm, whichever happens first, and restores the user's original alarm volume.
 5. Provides a simple stop-icon action in the lock-screen notification while the alarm is ringing.
 
 ---
@@ -77,6 +77,7 @@ app/src/main/
 - Configure audio with `AudioAttributes.USAGE_ALARM`. Use the Storage Access Framework to choose audio and persist its read permission; do not request broad storage access.
 - The Test Alarm button must preview the currently selected mode.
 - Upon stop or service destruction, stop/release audio resources and restore `originalVolume`.
+- Auto-stop alarm playback after one minute unless the user stops it sooner from the notification.
 
 ### 5. Main Configuration UI (`MainActivity.kt`)
 - Keep the UI clean and functional with Jetpack Compose:

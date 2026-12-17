@@ -14,8 +14,11 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -24,6 +27,10 @@ import java.io.IOException
 class BatteryMonitorService : Service() {
     private val preferences by lazy { PreferencesManager(this) }
     private val alarmAudioController by lazy { AlarmAudioController(this) }
+    private val alarmTimeoutHandler = Handler(Looper.getMainLooper())
+    private val alarmTimeoutRunnable = Runnable {
+        if (alarmRinging) dismissAlarm()
+    }
     private var batteryReceiverRegistered = false
     private var foregroundStarted = false
     private var alarmTriggeredForCurrentChargeCycle = false
@@ -125,6 +132,8 @@ class BatteryMonitorService : Service() {
             )
             alarmRinging = true
             acquireWakeLock()
+            alarmTimeoutHandler.removeCallbacks(alarmTimeoutRunnable)
+            alarmTimeoutHandler.postDelayed(alarmTimeoutRunnable, MAX_ALARM_DURATION_MILLIS)
         } catch (exception: IOException) {
             Log.e(TAG, "Unable to start the charging alarm", exception)
         } catch (exception: IllegalArgumentException) {
@@ -138,6 +147,7 @@ class BatteryMonitorService : Service() {
     }
 
     private fun dismissAlarm() {
+        alarmTimeoutHandler.removeCallbacks(alarmTimeoutRunnable)
         alarmAudioController.stop()
         alarmRinging = false
         wakeLock?.let {
@@ -155,7 +165,7 @@ class BatteryMonitorService : Service() {
             "$packageName:charging-alarm",
         ).apply {
             setReferenceCounted(false)
-            acquire(WAKE_LOCK_TIMEOUT_MILLIS)
+            acquire(MAX_ALARM_DURATION_MILLIS)
         }
     }
 
@@ -175,6 +185,12 @@ class BatteryMonitorService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        val dismissIntent = PendingIntent.getService(
+            this,
+            DISMISS_REQUEST_CODE,
+            Intent(this, BatteryMonitorService::class.java).setAction(ACTION_DISMISS_ALARM),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val contentView = RemoteViews(packageName, R.layout.notification_battery).apply {
             setTextViewText(R.id.battery_percentage, "$batteryPercentage%")
             setTextViewText(
@@ -185,6 +201,11 @@ class BatteryMonitorService : Service() {
                     else -> getString(R.string.not_charging)
                 },
             )
+            setViewVisibility(
+                R.id.stop_alarm_button,
+                if (alarmRinging) View.VISIBLE else View.GONE,
+            )
+            setOnClickPendingIntent(R.id.stop_alarm_button, dismissIntent)
         }
         val notificationBuilder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_battery_stat)
@@ -200,12 +221,6 @@ class BatteryMonitorService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
 
         if (alarmRinging) {
-            val dismissIntent = PendingIntent.getService(
-                this,
-                DISMISS_REQUEST_CODE,
-                Intent(this, BatteryMonitorService::class.java).setAction(ACTION_DISMISS_ALARM),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
             notificationBuilder.addAction(
                 R.drawable.ic_stop_alarm,
                 getString(R.string.notification_stop_alarm),
@@ -236,6 +251,6 @@ class BatteryMonitorService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val DISMISS_REQUEST_CODE = 1002
         private const val RESET_HYSTERESIS_PERCENT = 2
-        private const val WAKE_LOCK_TIMEOUT_MILLIS = 24 * 60 * 60 * 1000L
+        private const val MAX_ALARM_DURATION_MILLIS = 60 * 1000L
     }
 }
